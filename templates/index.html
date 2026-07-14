@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#030712">
+    <title>noguilt — things you didn't buy</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: '#4F46E5',
+                        branddark: '#3730A3',
+                    }
+                }
+            }
+        }
+    </script>
+    <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        input, select, textarea { font-size: 16px !important; }
+        /* Hide number input spinners */
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+        input[type=number] { -moz-appearance: textfield; }
+
+        @keyframes popIn {
+            0% { transform: scale(0.8); opacity: 0; }
+            70% { transform: scale(1.05); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .pop-in { animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+
+        @keyframes slideUp {
+            from { transform: translateY(20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .slide-up { animation: slideUp 0.3s ease-out; }
+    </style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen antialiased"
+      hx-headers='{"X-CSRFToken": "{{ request.session.get("csrf", "") }}'>
+
+<div class="max-w-lg mx-auto px-4 pb-32">
+
+    <!-- Header -->
+    <header class="pt-8 pb-6">
+        <div class="flex items-center justify-between">
+            <div>
+                <h1 class="text-2xl font-extrabold tracking-tight">
+                    <span class="text-emerald-400">no</span>guilt
+                </h1>
+                <p class="text-gray-500 text-sm mt-0.5">things you didn't buy</p>
+            </div>
+            <div class="text-right">
+                <div class="text-xs text-gray-500 uppercase tracking-wide">streak</div>
+                <div class="text-xl font-bold text-amber-400">{{ streak }}d 🔥</div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Hero Stats -->
+    <div id="stats-container"
+         class="bg-gradient-to-br from-emerald-900/40 to-emerald-800/20 border border-emerald-800/30 rounded-3xl p-6 mb-6"
+         hx-get="/stats" hx-trigger="itemAdded from:body" hx-swap="outerHTML">
+        <div class="text-center">
+            <div class="text-emerald-400/70 text-sm font-medium uppercase tracking-widest mb-1">total saved</div>
+            <div class="text-5xl font-extrabold text-emerald-300 tracking-tight pop-in">
+                {{ format_price(stats.total) }}
+            </div>
+            <div class="text-gray-500 text-sm mt-2">{{ stats.count }} thing{% if stats.count != 1 %}s{% endif %} you walked away from</div>
+        </div>
+    </div>
+
+    <!-- Add Form -->
+    <div class="bg-gray-900 border border-gray-800 rounded-2xl p-4 mb-6">
+        <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-3">didn't buy it</h2>
+        <form hx-post="/add" hx-target="body" hx-swap="outerHTML"
+              hx-on::after-request="this.reset()">
+            <input type="text" name="what" placeholder="What was it?"
+                   required
+                   class="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-gray-100 placeholder-gray-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/50 transition mb-3">
+
+            <div class="flex gap-2 mb-3">
+                <div class="relative flex-1">
+                    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500">$</span>
+                    <input type="number" name="price" placeholder="0.00" step="0.01" min="0" required
+                           class="w-full bg-gray-800 border border-gray-700 rounded-xl pl-7 pr-4 py-3 text-gray-100 placeholder-gray-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/50 transition">
+                </div>
+                <select name="category"
+                        class="flex-1 bg-gray-800 border border-gray-700 rounded-xl px-3 py-3 text-gray-100 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/50 transition appearance-none">
+                    {% for val, label in categories %}
+                    <option value="{{ val }}">{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <input type="text" name="note" placeholder="Quick note (optional)"
+                   class="w-full bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-gray-100 placeholder-gray-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500/50 transition mb-3">
+
+            <button type="submit"
+                    class="w-full bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-semibold py-3 px-4 rounded-xl transition-colors">
+                💪 I walked away
+            </button>
+        </form>
+    </div>
+
+    <!-- Category Breakdown -->
+    {% if breakdown %}
+    <div class="bg-gray-900 border border-gray-800 rounded-2xl p-4 mb-6">
+        <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-3">by category</h2>
+        <div class="space-y-2">
+            {% for b in breakdown %}
+            <div class="flex items-center gap-3">
+                <span class="text-lg w-8 text-center">{{ category_emoji.get(b.category, '✨') }}</span>
+                <div class="flex-1 min-w-0">
+                    <div class="flex justify-between text-sm mb-0.5">
+                        <span class="text-gray-300 truncate">{{ b.category|capitalize }}</span>
+                        <span class="text-gray-400 ml-2 shrink-0">{{ format_price(b.total) }}</span>
+                    </div>
+                    <div class="h-1.5 bg-gray-800 rounded-full overflow-hidden">
+                        <div class="h-full bg-emerald-600 rounded-full transition-all duration-500"
+                             style="width: {{ (b.total / max_cat_total * 100)|round }}%"></div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Items List -->
+    <div>
+        <h2 class="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-3">recent wins</h2>
+        {% if items %}
+        <div class="space-y-2" id="items-list">
+            {% for item in items %}
+            <div id="item-{{ item.id }}" class="bg-gray-900 border border-gray-800 rounded-xl p-4 slide-up flex items-start gap-3 group">
+                <span class="text-2xl shrink-0 mt-1">{{ category_emoji.get(item.category, '✨') }}</span>
+                <div class="flex-1 min-w-0">
+                    <div class="flex items-start justify-between gap-2">
+                        <p class="text-gray-100 font-medium truncate">{{ item.what }}</p>
+                        <span class="text-emerald-400 font-semibold shrink-0">{{ format_price(item.price) }}</span>
+                    </div>
+                    {% if item.note %}
+                    <p class="text-gray-500 text-sm mt-0.5">{{ item.note }}</p>
+                    {% endif %}
+                    <p class="text-gray-600 text-xs mt-1">{{ item.created_at[:10] }}</p>
+                </div>
+                <button hx-delete="/delete/{{ item.id }}"
+                        hx-target="body"
+                        hx-swap="outerHTML"
+                        hx-confirm="Undo this? (return the item to the 'maybe' pile)"
+                        class="opacity-0 group-hover:opacity-100 text-gray-600 hover:text-red-400 transition shrink-0 mt-1">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="text-center py-12">
+            <div class="text-5xl mb-4">🛒</div>
+            <p class="text-gray-500">Nothing yet. Add your first win above!</p>
+        </div>
+        {% endif %}
+    </div>
+
+</div>
+
+<!-- Toast -->
+<div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-emerald-600 text-white px-6 py-3 rounded-full text-sm font-semibold shadow-lg opacity-0 transition-opacity duration-300 pointer-events-none z-50">
+    💰 Nice save!
+</div>
+
+<script>
+    // Toast on item added
+    document.body.addEventListener('itemAdded', function() {
+        var toast = document.getElementById('toast');
+        toast.style.opacity = '1';
+        setTimeout(function() { toast.style.opacity = '0'; }, 2000);
+    });
+</script>
+
+</body>
+</html>
